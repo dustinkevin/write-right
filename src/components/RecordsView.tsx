@@ -11,6 +11,8 @@ interface RecordsViewProps {
   error: string | null;
   onSignIn: () => void;
   onStartNew: () => void;
+  authBusy?: boolean;
+  authError?: string | null;
 }
 
 export function RecordsView({
@@ -21,6 +23,8 @@ export function RecordsView({
   error,
   onSignIn,
   onStartNew,
+  authBusy = false,
+  authError = null,
 }: RecordsViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -38,11 +42,17 @@ export function RecordsView({
           <button
             type="button"
             onClick={onSignIn}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 inline-flex items-center gap-2 cursor-pointer"
+            disabled={authBusy}
+            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
           >
             <LogIn className="w-4 h-4" />
-            <span>Google Login</span>
+            <span>{authBusy ? 'Signing in...' : 'Google Login'}</span>
           </button>
+          {authError && (
+            <p className="text-xs font-medium text-red-700 leading-relaxed max-w-md mx-auto" role="alert">
+              {authError}
+            </p>
+          )}
         </div>
       </main>
     );

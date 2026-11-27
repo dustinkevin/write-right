@@ -20,6 +20,8 @@ interface FinishStepProps {
   onSave: () => void;
   onSignIn: () => void;
   onGoToRecords: () => void;
+  authBusy?: boolean;
+  authError?: string | null;
 }
 
 export function FinishStep({
@@ -38,6 +40,8 @@ export function FinishStep({
   onSave,
   onSignIn,
   onGoToRecords,
+  authBusy = false,
+  authError = null,
 }: FinishStepProps) {
   const [showSample, setShowSample] = useState(false);
   const { beforeSegments, afterSegments } = computeWordDiff(originalDraft, finalParagraph);
@@ -157,20 +161,28 @@ export function FinishStep({
       {/* Save Action */}
       <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         {!user ? (
-          <>
-            <p className="text-sm text-slate-700">
-              Sign in with your Google account to save this writing record to{' '}
-              <span className="font-semibold">My Records</span>.
-            </p>
-            <button
-              type="button"
-              onClick={onSignIn}
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>Google Login to Save</span>
-            </button>
-          </>
+          <div className="w-full space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <p className="text-sm text-slate-700">
+                Sign in with your Google account to save this writing record to{' '}
+                <span className="font-semibold">My Records</span>.
+              </p>
+              <button
+                type="button"
+                onClick={onSignIn}
+                disabled={authBusy}
+                className="min-h-[48px] px-5 py-3 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>{authBusy ? 'Signing in...' : 'Google Login to Save'}</span>
+              </button>
+            </div>
+            {authError && (
+              <p className="text-xs font-medium text-red-700 leading-relaxed" role="alert">
+                {authError}
+              </p>
+            )}
+          </div>
         ) : savedRecordId ? (
           <>
             <div className="flex items-center gap-2 text-emerald-800 text-sm font-semibold">

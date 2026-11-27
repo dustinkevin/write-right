@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { DraftStep } from './components/DraftStep.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
@@ -40,6 +47,40 @@ const EMPTY_PLAN: PlanNotes = {
   whatDid: '',
   howWas: '',
 };
+
+function getAuthErrorCode(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') {
+    return error.code;
+  }
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  const match = msg.match(/auth\/[a-z-]+/i);
+  return match ? match[0].toLowerCase() : '';
+}
+
+function formatAuthError(error: unknown): string | null {
+  const code = getAuthErrorCode(error);
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return null;
+  }
+  if (code === 'auth/unauthorized-domain') {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `Domain "${host}" is not authorized in Firebase Authentication. Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains. (현재 도메인 "${host}"이 Firebase 인증 도메인에 등록되지 않았습니다. Firebase Console → Authentication → Settings → 승인된 도메인에 추가해 주세요.)`;
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Google login popup was blocked by your browser. Please allow popups for this site and try again. (브라우저에서 팝업이 차단되었습니다. 팝업 허용 후 다시 시도해 주세요.)';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error while signing in. Please check your internet connection and try again.';
+  }
+  if (code) {
+    return `Could not sign in with Google (${code}). Please try again.`;
+  }
+  const rawMsg = error instanceof Error ? error.message.trim() : String(error ?? '').trim();
+  if (rawMsg) {
+    return `Could not sign in with Google: ${rawMsg}`;
+  }
+  return 'Could not sign in with Google right now. Please try again.';
+}
 
 function AppContent() {
   // Auth & Profile state
@@ -91,12 +132,20 @@ function AppContent() {
 
   const isTeacher = isTeacherEmail(user?.email);
 
-  // Auth listener
+  // Auth listener & redirect fallback result check (for standalone/mobile browsers outside iframes)
   useEffect(() => {
+    void getRedirectResult(auth).catch((error) => {
+      const formatted = formatAuthError(error);
+      if (formatted) {
+        setAuthError(formatted);
+      }
+    });
+
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
       if (nextUser) {
+        setAuthError(null);
         try {
           const profile = await ensureUserProfile(nextUser);
           setLevel(profile.currentLevel);
@@ -159,12 +208,30 @@ function AppContent() {
   const handleSignIn = async () => {
     setAuthBusy(true);
     setAuthError(null);
+    const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Sign-in was cancelled.';
-      if (!msg.includes('popup-closed-by-user')) {
-        setAuthError('Could not sign in with Google right now. Please try again.');
+      const code = getAuthErrorCode(error);
+      if (
+        !isInIframe &&
+        (code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment')
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          const formattedRedirect = formatAuthError(redirectErr);
+          if (formattedRedirect) {
+            setAuthError(formattedRedirect);
+          }
+          return;
+        }
+      }
+      const formatted = formatAuthError(error);
+      if (formatted) {
+        setAuthError(formatted);
       }
     } finally {
       setAuthBusy(false);
@@ -592,6 +659,8 @@ function AppContent() {
           error={myRecordsError}
           onSignIn={handleSignIn}
           onStartNew={handleStartWriting}
+          authBusy={authBusy}
+          authError={authError}
         />
       )}
 
@@ -604,6 +673,8 @@ function AppContent() {
           error={teacherError}
           onSignIn={handleSignIn}
           onStartNew={handleStartWriting}
+          authBusy={authBusy}
+          authError={authError}
         />
       )}
 
@@ -697,6 +768,8 @@ function AppContent() {
                 onSave={handleSaveRecord}
                 onSignIn={handleSignIn}
                 onGoToRecords={() => setScreen('records')}
+                authBusy={authBusy}
+                authError={authError}
               />
             )}
           </main>
