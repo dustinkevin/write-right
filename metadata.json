@@ -1,0 +1,6 @@
+{
+  "name": "Write Right!",
+  "description": "A mobile-friendly AI writing coach for middle school students to plan, draft, revise, and reflect on short English paragraphs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

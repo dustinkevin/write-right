@@ -1,0 +1,147 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Stores a student's non-PII adaptive writing level and display name.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Student display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "currentLevel": {
+          "type": "integer",
+          "description": "Adaptive scaffolding level (1 = Sentence Frames, 2 = Keyword Hints, 3 = Independent)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "currentLevel", "createdAt", "updatedAt"]
+    },
+    "WritingRecord": {
+      "title": "WritingRecord",
+      "description": "Immutable record of a student's 5-step writing session saved at Step 5 (Finish).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique record ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the student owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Student name shown in My Records and Teacher View.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "date": {
+          "type": "string",
+          "description": "Session date string (YYYY-MM-DD).",
+          "minLength": 8,
+          "maxLength": 32
+        },
+        "topic": {
+          "type": "string",
+          "description": "Writing topic title.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "level": {
+          "type": "integer",
+          "description": "Scaffolding level used during the session (1, 2, or 3)."
+        },
+        "nextLevel": {
+          "type": "integer",
+          "description": "Recommended scaffolding level for the next session (1, 2, or 3)."
+        },
+        "hintsUsedCount": {
+          "type": "integer",
+          "description": "Total number of AI hints viewed."
+        },
+        "hintLevelsUsed": {
+          "type": "array",
+          "description": "List of hint ladder levels used (1, 2, or 3), bounded to 20 items."
+        },
+        "planNotes": {
+          "type": "object",
+          "description": "Responses to the 4 planning questions (where, whoWith, whatDid, howWas)."
+        },
+        "originalDraft": {
+          "type": "string",
+          "description": "Initial draft from Step 2.",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "finalParagraph": {
+          "type": "string",
+          "description": "Revised paragraph from Step 4.",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "reflection": {
+          "type": "string",
+          "description": "Student's 'What I changed' reflection from Step 5.",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "studentUid",
+        "studentName",
+        "date",
+        "topic",
+        "level",
+        "nextLevel",
+        "hintsUsedCount",
+        "hintLevelsUsed",
+        "planNotes",
+        "originalDraft",
+        "finalParagraph",
+        "reflection",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-student profile storing adaptive scaffolding level without PII."
+    },
+    "/writingRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/WritingRecord" },
+      "description": "Completed writing session records readable by the owning student or verified teacher email."
+    }
+  }
+}

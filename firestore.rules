@@ -1,0 +1,152 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // Teacher email (update here when assigning a different instructor email)
+    function isTeacher() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'dustinkevin2006@gmail.com';
+    }
+
+    function isValidLevel(lvl) {
+      return lvl is int && lvl >= 1 && lvl <= 3;
+    }
+
+    // --- Entity Validators ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'currentLevel', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'currentLevel', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && isValidLevel(data.currentLevel)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlanNotes(notes) {
+      return notes is map
+        && notes.keys().hasAll(['where', 'whoWith', 'whatDid', 'howWas'])
+        && notes.keys().hasOnly(['where', 'whoWith', 'whatDid', 'howWas'])
+        && notes.where is string && notes.where.size() <= 300
+        && notes.whoWith is string && notes.whoWith.size() <= 300
+        && notes.whatDid is string && notes.whatDid.size() <= 300
+        && notes.howWas is string && notes.howWas.size() <= 300;
+    }
+
+    function isValidWritingRecord(data, recordId) {
+      return data.keys().hasAll([
+          'id', 'studentUid', 'studentName', 'date', 'topic',
+          'level', 'nextLevel', 'hintsUsedCount', 'hintLevelsUsed',
+          'planNotes', 'originalDraft', 'finalParagraph', 'reflection', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'studentUid', 'studentName', 'date', 'topic',
+          'level', 'nextLevel', 'hintsUsedCount', 'hintLevelsUsed',
+          'planNotes', 'originalDraft', 'finalParagraph', 'reflection', 'createdAt'
+        ])
+        && data.id is string
+        && data.id == recordId
+        && isValidId(data.id)
+        && data.studentUid is string
+        && data.studentUid == request.auth.uid
+        && isValidId(data.studentUid)
+        && data.studentName is string
+        && data.studentName.size() >= 1
+        && data.studentName.size() <= 100
+        && data.date is string
+        && data.date.size() >= 8
+        && data.date.size() <= 32
+        && data.topic is string
+        && data.topic.size() >= 1
+        && data.topic.size() <= 120
+        && isValidLevel(data.level)
+        && isValidLevel(data.nextLevel)
+        && data.hintsUsedCount is int
+        && data.hintsUsedCount >= 0
+        && data.hintsUsedCount <= 20
+        && data.hintLevelsUsed is list
+        && data.hintLevelsUsed.size() <= 20
+        && data.hintLevelsUsed.hasOnly([1, 2, 3])
+        && isValidPlanNotes(data.planNotes)
+        && data.originalDraft is string
+        && data.originalDraft.size() >= 1
+        && data.originalDraft.size() <= 2000
+        && data.finalParagraph is string
+        && data.finalParagraph.size() >= 1
+        && data.finalParagraph.size() <= 2000
+        && data.reflection is string
+        && data.reflection.size() >= 1
+        && data.reflection.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'currentLevel', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // --- Collection: /writingRecords/{recordId} ---
+    match /writingRecords/{recordId} {
+      allow get: if isValidId(recordId)
+        && isVerifiedUser()
+        && (existing().studentUid == request.auth.uid || isTeacher());
+      allow list: if isVerifiedUser()
+        && (resource.data.studentUid == request.auth.uid || isTeacher());
+      allow create: if isValidId(recordId)
+        && isVerifiedUser()
+        && isValidWritingRecord(incoming(), recordId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
