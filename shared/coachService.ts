@@ -156,6 +156,17 @@ function sanitizeCoachText(text: string): string {
     .trim();
 }
 
+function isTransientOrOverloadError(err: unknown): boolean {
+  const status = (err as { status?: unknown })?.status;
+  if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
+    return true;
+  }
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return /\b(429|500|502|503|504)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded/i.test(
+    msg
+  );
+}
+
 async function callWithRetry<T>(fn: () => Promise<T>, retries = 1): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -163,8 +174,7 @@ async function callWithRetry<T>(fn: () => Promise<T>, retries = 1): Promise<T> {
       return await fn();
     } catch (err) {
       lastError = err;
-      const status = (err as { status?: unknown })?.status;
-      if (status === 429) {
+      if (isTransientOrOverloadError(err)) {
         throw err;
       }
       if (attempt < retries) {
@@ -204,8 +214,7 @@ async function generateCoachJson(
   try {
     return await tryModel('gemini-4-hydrogen', ThinkingLevel.LOW);
   } catch (err) {
-    const status = (err as { status?: unknown })?.status;
-    if (status === 429) {
+    if (isTransientOrOverloadError(err)) {
       return await tryModel('gemini-3.1-flash-lite', ThinkingLevel.MINIMAL);
     }
     throw err;
