@@ -183,6 +183,11 @@ export function RewriteStep({
 
         {activeFeedback && (
           <>
+            {activeFeedback.isFallback && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 leading-relaxed">
+                AI Coach could not reach the server right now, so a basic offline check was used. If you deployed on Vercel, make sure <span className="font-mono font-semibold">GEMINI_API_KEY</span> is added in Vercel Environment Variables.
+              </div>
+            )}
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
               <HighlightedDraft
                 text={rewriteFeedback ? rewrittenDraft : originalDraft}

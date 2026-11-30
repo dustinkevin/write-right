@@ -170,7 +170,22 @@ export function buildFallbackFeedback(draft: string, _level: SupportLevel): Coac
     };
   }
 
+  const hasConnector = /\b(because|and|but|so)\b/i.test(draft);
   const firstSentence = sentences[0] || draft.trim().slice(0, 40);
+
+  if (hasConnector && sentences.length >= 2) {
+    return {
+      isReady: true,
+      targetSpan: firstSentence,
+      praise: 'Great job! You connected your ideas clearly in English.',
+      fix: `Look at "${firstSentence}" — your sentence structure looks solid.`,
+      question: 'Would you like to add one more detail about how you felt?',
+      hint2Question: 'Check your periods and capital letters one last time before finishing.',
+      hint3Example: 'Example: "I like swimming because it keeps me strong."',
+      isFallback: true,
+    };
+  }
+
   return {
     isReady: false,
     targetSpan: firstSentence,
@@ -180,5 +195,38 @@ export function buildFallbackFeedback(draft: string, _level: SupportLevel): Coac
     hint2Question: 'How can you explain why or add one more detail here?',
     hint3Example: 'Example: "I like swimming because it keeps me strong."',
     isFallback: true,
+  };
+}
+
+export function evaluateFallbackRewrite(
+  previousDraft: string,
+  rewrittenDraft: string,
+  previousFeedback: CoachFeedback | null,
+  level: SupportLevel
+): { fixedProblem: boolean; feedback: CoachFeedback } {
+  const next = buildFallbackFeedback(rewrittenDraft, level);
+  const changed = previousDraft.trim() !== rewrittenDraft.trim();
+  const prevAskedConnector = Boolean(
+    previousFeedback?.question && /because|and|but|so|connect/i.test(previousFeedback.question)
+  );
+  const nowHasConnector = /\b(because|and|but|so)\b/i.test(rewrittenDraft);
+  const stillHasBlank = /_{2,}|\[_{1,}\]|\[\s*\]/.test(rewrittenDraft);
+  const becauseMissingVerb = /\bbecause\s+[a-z]+\b(?![\s,]+(?:is|are|was|were|makes?|helps?|gives?|has|have|can|do|does|did))/i.test(
+    rewrittenDraft
+  );
+
+  const fixedProblem =
+    changed &&
+    !stillHasBlank &&
+    !becauseMissingVerb &&
+    (next.isReady || (prevAskedConnector && nowHasConnector));
+
+  return {
+    fixedProblem,
+    feedback: {
+      ...next,
+      isReady: fixedProblem,
+      isFallback: true,
+    },
   };
 }

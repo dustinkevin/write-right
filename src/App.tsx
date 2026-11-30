@@ -39,7 +39,7 @@ import type {
 } from './types.ts';
 import { checkEnglishText } from './utils/englishCheck.ts';
 import { checkPersonalInfo } from './utils/privacyCheck.ts';
-import { buildFallbackFeedback } from './utils/wordDiff.ts';
+import { buildFallbackFeedback, evaluateFallbackRewrite } from './utils/wordDiff.ts';
 
 const EMPTY_PLAN: PlanNotes = {
   where: '',
@@ -427,6 +427,8 @@ function AppContent() {
 
     const priorAttempts = rewriteAttempts;
 
+    const activePrompt = rewriteFeedback || feedback;
+
     try {
       const res = await fetch('/api/check-rewrite', {
         method: 'POST',
@@ -436,7 +438,9 @@ function AppContent() {
           level,
           previousDraft: draft,
           rewrittenDraft,
-          previousTargetSpan: (rewriteFeedback || feedback)?.targetSpan || '',
+          previousTargetSpan: activePrompt?.targetSpan || '',
+          previousFix: activePrompt?.fix || '',
+          previousQuestion: activePrompt?.question || '',
         }),
       });
 
@@ -475,13 +479,12 @@ function AppContent() {
         setRecommendedNextLevel(Math.max(1, level - 1) as SupportLevel);
       }
     } catch {
-      // Offline fallback: never award Level Up blindly when AI could not verify the fix
-      const fallback = buildFallbackFeedback(rewrittenDraft, level);
-      setRewriteFeedback(fallback);
+      const offline = evaluateFallbackRewrite(draft, rewrittenDraft, activePrompt, level);
+      setRewriteFeedback(offline.feedback);
       setRewriteAttempts((prev) => prev + 1);
-      setFixedOnRewrite(false);
+      setFixedOnRewrite(offline.fixedProblem);
       setHasCheckedLatestEdit(true);
-      if (currentHintStep >= 3 || priorAttempts >= 1) {
+      if (!offline.fixedProblem && (currentHintStep >= 3 || priorAttempts >= 1)) {
         setRecommendedNextLevel(Math.max(1, level - 1) as SupportLevel);
       }
     } finally {
