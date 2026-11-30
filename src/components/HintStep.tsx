@@ -88,12 +88,6 @@ export function HintStep({
           </button>
         </div>
 
-        {feedback.isFallback && (
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
-            Coach Right could not reach the server right now, so here is a prepared practice hint. Your writing is kept safe.
-          </div>
-        )}
-
         {/* Strict 3-Part Message: Praise -> Fix -> Question */}
         <div className="space-y-3">
           <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1">

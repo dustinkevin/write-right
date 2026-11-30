@@ -185,24 +185,40 @@ async function callWithRetry<T>(fn: () => Promise<T>, retries = 1): Promise<T> {
   throw lastError;
 }
 
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('504 Request timeout')), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function generateCoachJson(
   ai: GoogleGenAI,
   contents: string,
   systemInstruction: string,
   responseSchema: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
-  const tryModel = async (model: string, thinkingLevel: ThinkingLevel) => {
-    const response = await callWithRetry(() =>
-      ai.models.generateContent({
-        model,
-        contents,
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel },
-          responseMimeType: 'application/json',
-          responseSchema,
-        },
-      })
+  const tryModel = async (model: string, thinkingLevel: ThinkingLevel, retries = 1) => {
+    const response = await callWithRetry(
+      () =>
+        ai.models.generateContent({
+          model,
+          contents,
+          config: {
+            systemInstruction,
+            thinkingConfig: { thinkingLevel },
+            responseMimeType: 'application/json',
+            responseSchema,
+          },
+        }),
+      retries
     );
     const raw = (response.text ?? '{}')
       .trim()
@@ -212,10 +228,10 @@ async function generateCoachJson(
   };
 
   try {
-    return await tryModel('gemini-4-hydrogen', ThinkingLevel.LOW);
+    return await withTimeout(tryModel('gemini-4-hydrogen', ThinkingLevel.LOW, 0), 5500);
   } catch (err) {
     if (isTransientOrOverloadError(err)) {
-      return await tryModel('gemini-3.1-flash-lite', ThinkingLevel.MINIMAL);
+      return await tryModel('gemini-3.1-flash-lite', ThinkingLevel.MINIMAL, 1);
     }
     throw err;
   }

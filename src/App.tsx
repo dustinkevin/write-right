@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   getRedirectResult,
   onAuthStateChanged,
@@ -132,6 +132,8 @@ function AppContent() {
 
   const isTeacher = isTeacherEmail(user?.email);
 
+  const hasEarnedNextLevelRef = useRef(false);
+
   // Auth listener & redirect fallback result check (for standalone/mobile browsers outside iframes)
   useEffect(() => {
     void getRedirectResult(auth).catch((error) => {
@@ -148,8 +150,10 @@ function AppContent() {
         setAuthError(null);
         try {
           const profile = await ensureUserProfile(nextUser);
-          setLevel(profile.currentLevel);
-          setRecommendedNextLevel(profile.currentLevel);
+          if (!hasEarnedNextLevelRef.current) {
+            setLevel(profile.currentLevel);
+            setRecommendedNextLevel(profile.currentLevel);
+          }
         } catch (err) {
           console.error('Could not load user profile:', err);
         }
@@ -261,6 +265,7 @@ function AppContent() {
     setRewriteAttempts(0);
     setFixedOnRewrite(false);
     setHasCheckedLatestEdit(false);
+    hasEarnedNextLevelRef.current = false;
     setRecommendedNextLevel(level);
     setPrivacyWarning(null);
     setLanguageWarning(null);
@@ -471,6 +476,7 @@ function AppContent() {
       setFixedOnRewrite(data.fixedProblem);
       setHasCheckedLatestEdit(true);
 
+      hasEarnedNextLevelRef.current = true;
       if (data.fixedProblem && priorAttempts === 0 && currentHintStep === 1) {
         setRecommendedNextLevel(Math.min(3, level + 1) as SupportLevel);
       } else if (data.fixedProblem) {
@@ -484,7 +490,12 @@ function AppContent() {
       setRewriteAttempts((prev) => prev + 1);
       setFixedOnRewrite(offline.fixedProblem);
       setHasCheckedLatestEdit(true);
-      if (!offline.fixedProblem && (currentHintStep >= 3 || priorAttempts >= 1)) {
+      hasEarnedNextLevelRef.current = true;
+      if (offline.fixedProblem && priorAttempts === 0 && currentHintStep === 1) {
+        setRecommendedNextLevel(Math.min(3, level + 1) as SupportLevel);
+      } else if (offline.fixedProblem) {
+        setRecommendedNextLevel(level);
+      } else if (!offline.fixedProblem && (currentHintStep >= 3 || priorAttempts >= 1)) {
         setRecommendedNextLevel(Math.max(1, level - 1) as SupportLevel);
       }
     } finally {
@@ -511,6 +522,7 @@ function AppContent() {
       });
       await updateUserLevel(user, recommendedNextLevel);
       setLevel(recommendedNextLevel);
+      hasEarnedNextLevelRef.current = false;
       setSavedRecordId(id);
     } catch (err) {
       console.error('Save failed:', err);
@@ -574,6 +586,8 @@ function AppContent() {
       return;
     }
     if (screen === 'finish') {
+      setLevel(recommendedNextLevel);
+      hasEarnedNextLevelRef.current = false;
       setScreen('start');
     }
   };
@@ -619,7 +633,13 @@ function AppContent() {
         screen={screen}
         level={level}
         user={user}
-        onGoHome={() => setScreen('start')}
+        onGoHome={() => {
+          if (screen === 'finish') {
+            setLevel(recommendedNextLevel);
+            hasEarnedNextLevelRef.current = false;
+          }
+          setScreen('start');
+        }}
         onNavigate={(target) => {
           if (target === 'teacher' && !isTeacher) {
             setScreen('start');
